@@ -44,7 +44,7 @@ Download **Hopdeck.zip** from the [latest release](https://github.com/StoreVia/h
 - the shortcut: 2 to 5 keys, or modifiers alone like ⇧⌘ (hold them for a moment, then tap ⇧ for the next pin)
 - a switcher with a single line, or three lines for apps, folders and websites
 - which section comes first
-- the default app for all folders, a different one for any single folder, and the default browser for websites
+- the default app for folders and the default browser for websites
 - launch at login
 
 ## Speed and weight

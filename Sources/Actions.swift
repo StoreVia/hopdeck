@@ -101,7 +101,7 @@ struct PinActions {
         installed(pin.kind == .site ? Settings.siteApp : isDirectory(pin) ? Settings.folderApp : nil)
     }
 
-    func isDirectory(_ pin: Pin) -> Bool {
+    private func isDirectory(_ pin: Pin) -> Bool {
         var directory: ObjCBool = false
         return pin.kind == .folder && FileManager.default.fileExists(atPath: pin.target, isDirectory: &directory)
             && directory.boolValue

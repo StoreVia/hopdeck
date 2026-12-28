@@ -28,10 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu?.delegate = self
         statusItem = item
 
-        store.onChange.append { [unowned self] in
-            main?.reload()
-            settings?.refresh()
-        }
+        store.onChange.append { [unowned self] in main?.reload() }
         Settings.onChange.append { [unowned self] in
             main?.refreshShortcut()
             main?.reload()
@@ -73,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showSettings() {
         if settings == nil {
-            settings = SettingsWindow(actions: actions)
+            settings = SettingsWindow()
             settings?.onClose = { [unowned self] in
                 DispatchQueue.main.async {
                     self.settings = nil
