@@ -37,7 +37,7 @@ This builds Hopdeck, copies it to `/Applications` and opens it. To have the shor
 
 **Settings** (the gear, or ⌘,) has:
 
-- the shortcut
+- the shortcut: 2 to 5 keys, or modifiers alone like ⇧⌘ (hold them for a moment, then tap ⇧ for the next pin)
 - a switcher with a single line, or three lines for apps, folders and websites
 - which section comes first
 - the default app for folders and the default browser for websites

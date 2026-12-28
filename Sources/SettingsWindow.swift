@@ -17,6 +17,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let shortcutHint = NSTextField(labelWithString: "")
     private var recorder: Any?
     private var chord: Shortcut?
+    private var heldModifiers: UInt32 = 0
     private var keyIsDown = false
     private static let recordingHint = "Hold 2 to 5 keys together, then let go of all of them."
 
@@ -81,7 +82,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     private func refresh() {
         shortcut.title = recorder == nil ? Settings.shortcut.text : "Hold your keys…"
-        if recorder == nil { shortcutHint.stringValue = "Click to change." }
+        if recorder == nil {
+            let current = Settings.shortcut
+            shortcutHint.stringValue = current.isModifiersOnly
+                ? "Hold for a moment to open. Tap \(current.tapText) for the next pin." : "Click to change."
+        }
         layout.selectedSegment = Settings.layout.rawValue
         layoutHint.stringValue = Settings.layout == .singleLine
             ? "Press 1–9 to open a pin."
@@ -141,6 +146,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         guard recorder == nil else { return stopRecording() }
         HotKey.unregister() // so the current shortcut can be typed too
         chord = nil
+        heldModifiers = 0
         keyIsDown = false
         recorder = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             self?.recorded(event)
@@ -174,14 +180,19 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             guard held == 0, !stillDown else { return }
             if chord.isUsable { return use(chord) }
             self.chord = nil
+            heldModifiers = 0
             keyIsDown = false
             NSSound.beep()
             shortcutHint.stringValue = "Include ⌘, ⌥ or ⌃. Try again."
         } else if held != 0 {
-            shortcut.title = Shortcut(keyCode: 0, modifiers: held, key: "").modifierText + " …"
+            heldModifiers |= held
+            shortcut.title = Shortcut(modifiersOnly: heldModifiers).text + " …"
             return
         } else {
-            shortcutHint.stringValue = "Add one more key, like a letter or ⇥."
+            let alone = Shortcut(modifiersOnly: heldModifiers)
+            if alone.isUsable { return use(alone) }
+            heldModifiers = 0
+            shortcutHint.stringValue = "Hold at least 2 keys."
         }
         shortcut.title = "Hold your keys…"
     }

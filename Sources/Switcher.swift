@@ -74,6 +74,8 @@ final class Switcher {
         if panel.isVisible { step(backwards ? -1 : 1) } else { show(backwards: backwards) }
     }
 
+    var isOpen: Bool { panel.isVisible }
+
     func tabReleased() { tabHeldSince = nil }
 
     func show(backwards: Bool = false) {
@@ -148,12 +150,22 @@ final class Switcher {
             hide()
             actions.copy(pin)
         // The shortcut's own key, when its other modifiers were let go. Not ⌘⇥: macOS keeps that.
-        case Int(shortcut.keyCode): step(event.modifierFlags.contains(.shift) ? -1 : 1)
+        case Int(shortcut.keyCode): 
+            let backwards = event.modifierFlags.contains(.shift) && Int(shortcut.modifiers) & shiftKey == 0
+            step(backwards ? -1 : 1)
         default:
-            if let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }), digit > 0 { number(digit) }
+            if let digit = Self.digits[Int(event.keyCode)] { number(digit) }
         }
         return true
     }
+
+    /// By key rather than character, so they work with ⇧ held and on every layout.
+    private static let digits = [
+        kVK_ANSI_1: 1, kVK_ANSI_2: 2, kVK_ANSI_3: 3, kVK_ANSI_4: 4, kVK_ANSI_5: 5,
+        kVK_ANSI_6: 6, kVK_ANSI_7: 7, kVK_ANSI_8: 8, kVK_ANSI_9: 9,
+        kVK_ANSI_Keypad1: 1, kVK_ANSI_Keypad2: 2, kVK_ANSI_Keypad3: 3, kVK_ANSI_Keypad4: 4, kVK_ANSI_Keypad5: 5,
+        kVK_ANSI_Keypad6: 6, kVK_ANSI_Keypad7: 7, kVK_ANSI_Keypad8: 8, kVK_ANSI_Keypad9: 9,
+    ]
 
     private func moveLine(_ delta: Int) {
         pickedSection = nil

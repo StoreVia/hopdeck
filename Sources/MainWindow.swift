@@ -62,7 +62,10 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
 
     func reload() { if !reordering { grid.reloadData() } }
     func refreshShortcut() {
-        window.subtitle = "Hold \(Settings.shortcut.modifierText) and press \(Settings.shortcut.key) from anywhere"
+        let shortcut = Settings.shortcut
+        window.subtitle = shortcut.isModifiersOnly
+            ? "Hold \(shortcut.text) from anywhere, tap \(shortcut.tapText) for the next pin"
+            : "Hold \(shortcut.modifierText) and press \(shortcut.key) from anywhere"
     }
 
     @objc private func settingsPressed() { openSettings() }

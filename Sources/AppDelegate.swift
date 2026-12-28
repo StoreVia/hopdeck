@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             main?.refreshShortcut()
             main?.reload()
         }
+        HotKey.isOpen = { [switcher] in switcher.isOpen }
         HotKey.handler = { [switcher] backwards, pressed in
             pressed ? switcher.press(backwards: backwards) : switcher.tabReleased()
         }

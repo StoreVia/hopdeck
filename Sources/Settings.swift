@@ -8,6 +8,13 @@ struct Shortcut: Codable, Equatable {
 
     static let standard = Shortcut(keyCode: UInt32(kVK_Tab), modifiers: UInt32(cmdKey | controlKey), key: "⇥")
 
+    /// Stands in for the key when the shortcut is modifiers alone, like ⇧⌘.
+    private static let noKey: UInt32 = 0xFFFF
+
+    init(modifiersOnly modifiers: UInt32) { self.init(keyCode: Self.noKey, modifiers: modifiers, key: "") }
+
+    var isModifiersOnly: Bool { keyCode == Self.noKey }
+
     init(keyCode: UInt32, modifiers: UInt32, key: String) {
         self.keyCode = keyCode
         self.modifiers = modifiers
@@ -30,7 +37,13 @@ struct Shortcut: Codable, Equatable {
     }
 
     /// ⌘, ⌥ or ⌃ must be part of it: there has to be a key to hold and let go of.
-    var isUsable: Bool { Int(modifiers) & (cmdKey | optionKey | controlKey) != 0 }
+    var isUsable: Bool {
+        Int(modifiers) & (cmdKey | optionKey | controlKey) != 0
+            && (!isModifiersOnly || modifiers.nonzeroBitCount > 1)
+    }
+
+    /// With modifiers alone, the ones to tap for the next pin.
+    var tapText: String { Shortcut(modifiersOnly: modifiers & ~hold.carbon).text }
 
     var modifierText: String {
         [(controlKey, "⌃"), (optionKey, "⌥"), (shiftKey, "⇧"), (cmdKey, "⌘")]
