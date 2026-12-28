@@ -9,6 +9,9 @@ final class Switcher {
         static let icon: CGFloat = 64
         static let padding: CGFloat = 18
         static let label: CGFloat = 92
+        /// The ✕ before the first pin, centered on the first line's icons.
+        static let close = CGRect(x: padding, y: padding + 20, width: 48, height: 48)
+        static let closeColumn: CGFloat = 56
     }
 
     private let store: PinStore
@@ -25,7 +28,9 @@ final class Switcher {
     /// Three-line layout only: line number to the pins it holds.
     private var sections: [Int: Range<Int>] = [:]
     private var pickedSection: Int?
+    /// A pin's index, or `close`.
     private var selected = 0
+    private static let close = -1
     private var stale = true
     private var shortcut = Settings.shortcut
     private var builtFor: (size: CGSize, scale: CGFloat) = (.zero, 0)
@@ -124,7 +129,9 @@ final class Switcher {
     private func step(_ delta: Int) {
         guard !pins.isEmpty else { return }
         pickedSection = nil
-        select((selected + delta + pins.count) % pins.count)
+        // The ✕ takes a turn too, between the last pin and the first.
+        let stops = pins.count + 1
+        select((selected + 1 + delta + stops) % stops - 1)
     }
 
     private func select(_ index: Int) {
@@ -146,6 +153,7 @@ final class Switcher {
         case kVK_DownArrow: moveLine(1)
         case kVK_UpArrow: moveLine(-1)
         case kVK_ANSI_C:
+            guard pins.indices.contains(selected) else { return true }
             let pin = pins[selected]
             hide()
             actions.copy(pin)
@@ -193,7 +201,8 @@ final class Switcher {
 
     private func mouse(_ event: NSEvent) {
         let point = content.convert(event.locationInWindow, from: nil)
-        guard let index = pins.indices.first(where: { cellFrame($0).contains(point) }) else { return }
+        guard let index = ([Self.close] + pins.indices).first(where: { cellFrame($0).contains(point) })
+        else { return }
         switch event.type {
         case .mouseMoved:
             // Ignore a pointer that was simply resting where the panel appeared.
@@ -202,7 +211,7 @@ final class Switcher {
         case .leftMouseUp:
             select(index)
             commit()
-        case .rightMouseDown:
+        case .rightMouseDown where index != Self.close:
             select(index)
             ticker?.invalidate()
             ticker = nil
@@ -233,7 +242,8 @@ final class Switcher {
         builtFor = (area, scale)
         let cell = Metrics.cell, padding = Metrics.padding
         let grouped = Settings.layout == .threeLines
-        let left = padding + (grouped ? Metrics.label : 0)
+        let labelLeft = padding + Metrics.closeColumn
+        let left = labelLeft + (grouped ? Metrics.label : 0)
         let widest = max(1, Int((area.width * 0.9 - left - padding) / cell.width))
         let tallest = max(1, Int((area.height * 0.9 - padding * 2) / cell.height))
 
@@ -275,6 +285,9 @@ final class Switcher {
         content.layer?.sublayers = nil
         content.layer?.addSublayer(highlight)
         highlight.frame = cellFrame(selected).insetBy(dx: 3, dy: 1)
+        let close = Metrics.close
+        content.layer?.addSublayer(text("✕", size: 20, alpha: 0.7, scale: scale,
+                                        frame: CGRect(x: close.minX, y: close.midY - 13, width: close.width, height: 26)))
         for (index, pin) in pins.enumerated() {
             let frame = cellFrame(index)
             let icon = CALayer()
@@ -293,7 +306,7 @@ final class Switcher {
         }
         for (number, kind, y) in labels {
             content.layer?.addSublayer(text("\(number)  \(kind.title)", size: 13, alpha: 0.6, scale: scale,
-                                            frame: CGRect(x: padding + 8, y: y + 36, width: Metrics.label - 8,
+                                            frame: CGRect(x: labelLeft + 8, y: y + 36, width: Metrics.label - 8,
                                                           height: 18), alignment: .left))
         }
         CATransaction.commit()
@@ -310,7 +323,7 @@ final class Switcher {
         panel.alphaValue = 1
     }
 
-    private func cellFrame(_ index: Int) -> CGRect { frames[index] }
+    private func cellFrame(_ index: Int) -> CGRect { index == Self.close ? Metrics.close : frames[index] }
 
     private func text(_ string: String, size: CGFloat, alpha: CGFloat, scale: CGFloat, frame: CGRect,
                       alignment: CATextLayerAlignmentMode = .center) -> CATextLayer {

@@ -31,7 +31,7 @@ This builds Hopdeck, copies it to `/Applications` and opens it. To have the shor
 | 1–9 | Open that pin. With three lines, press the line and then the pin |
 | C | Copy the URL or path |
 | Release ⌘, Return or click | Open the selected pin |
-| Esc | Cancel |
+| Esc, or the ✕ | Close without opening anything |
 
 **Right-click** a pin, in the window or the switcher, to open a folder in Finder, VS Code, Cursor, Zed, Terminal or any other app you have, open a website in a specific browser, or copy its URL. **Always Open With** makes that choice permanent for the pin.
 
