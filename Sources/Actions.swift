@@ -78,10 +78,10 @@ struct PinActions {
                 NSAlert(error: error).runModal()
             }
         }
-        let opener = app ?? pin.opener.map { URL(fileURLWithPath: $0) } ?? preferred(pin)
+        let opener = app ?? opener(of: pin)
         if pin.kind == .app {
             NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: report)
-        } else if let opener, FileManager.default.fileExists(atPath: opener.path) {
+        } else if let opener {
             NSWorkspace.shared.open([url], withApplicationAt: opener, configuration: configuration,
                                     completionHandler: report)
         } else {
@@ -89,15 +89,19 @@ struct PinActions {
         }
     }
 
-    /// The app set for this kind of pin in Settings. Pinned files keep their own default app.
-    private func preferred(_ pin: Pin) -> URL? {
-        let path = pin.kind == .site ? Settings.siteApp : isDirectory(pin) ? Settings.folderApp : nil
-        return path.map { URL(fileURLWithPath: $0) }.flatMap {
-            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
-        }
+    /// The pin's own app, or the usual one if it has none or that app is gone.
+    private func opener(of pin: Pin) -> URL? { installed(pin.opener) ?? preferred(pin) }
+
+    private func installed(_ path: String?) -> URL? {
+        path.flatMap { FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil }
     }
 
-    private func isDirectory(_ pin: Pin) -> Bool {
+    /// The app set for this kind of pin in Settings. Pinned files keep their own default app.
+    private func preferred(_ pin: Pin) -> URL? {
+        installed(pin.kind == .site ? Settings.siteApp : isDirectory(pin) ? Settings.folderApp : nil)
+    }
+
+    func isDirectory(_ pin: Pin) -> Bool {
         var directory: ObjCBool = false
         return pin.kind == .folder && FileManager.default.fileExists(atPath: pin.target, isDirectory: &directory)
             && directory.boolValue
@@ -110,7 +114,7 @@ struct PinActions {
 
     func menu(for pin: Pin) -> NSMenu {
         let menu = NSMenu()
-        let current = pin.opener.map { URL(fileURLWithPath: $0) } ?? preferred(pin)
+        let current = opener(of: pin)
         menu.addItem(ActionItem(current.map { "Open in \(Apps.name($0))" } ?? "Open", icon: current) { open(pin) })
 
         if pin.kind != .app, let url = pin.url {
@@ -122,9 +126,11 @@ struct PinActions {
             menu.addItem(.separator())
             let apps = quick + Apps.able(toOpen: url)
             menu.addItem(submenu("Open With", appItems(apps, checked: nil) { open(pin, with: $0) }))
-            let usual = preferred(pin).map { "Default (\(Apps.name($0)))" } ?? "Default"
+            let usual = (preferred(pin) ?? (folder ? Apps.finder : nil)).map { "Default (\(Apps.name($0)))" } ?? "Default"
+            let title = folder ? "Default App for This Folder"
+                : pin.kind == .site ? "Default Browser for This Website" : "Always Open With"
             let standard = ActionItem(usual, checked: pin.opener == nil) { store.update(pin.id) { $0.opener = nil } }
-            menu.addItem(submenu("Always Open With", [standard, .separator()]
+            menu.addItem(submenu(title, [standard, .separator()]
                 + appItems(apps, checked: pin.opener) { app in store.update(pin.id) { $0.opener = app.path } }))
         }
 

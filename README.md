@@ -37,14 +37,14 @@ Download **Hopdeck.zip** from the [latest release](https://github.com/StoreVia/h
 | Release ⌘, Return or click | Open the selected pin |
 | Esc, or the ✕ | Close without opening anything |
 
-**Right-click** a pin, in the window or the switcher, to open a folder in Finder, VS Code, Cursor, Zed, Terminal or any other app you have, open a website in a specific browser, or copy its URL. **Always Open With** makes that choice permanent for the pin.
+**Right-click** a pin, in the window or the switcher, to open a folder in Finder, VS Code, Cursor, Zed, Terminal or any other app you have, open a website in a specific browser, or copy its URL. **Default App for This Folder** (or **Default Browser for This Website**) makes that choice permanent for the pin.
 
 **Settings** (the gear, or ⌘,) has:
 
 - the shortcut: 2 to 5 keys, or modifiers alone like ⇧⌘ (hold them for a moment, then tap ⇧ for the next pin)
 - a switcher with a single line, or three lines for apps, folders and websites
 - which section comes first
-- the default app for folders and the default browser for websites
+- the default app for all folders, a different one for any single folder, and the default browser for websites
 - launch at login
 
 ## Speed and weight

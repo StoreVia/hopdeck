@@ -13,15 +13,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let order = NSPopUpButton()
     private let folders = NSPopUpButton()
     private let sites = NSPopUpButton()
+    private let actions: PinActions
+    private let folderList = NSStackView()
+    private let folderScroll = NSScrollView()
+    private lazy var folderHeight = folderScroll.heightAnchor.constraint(equalToConstant: 0)
+    private var rows: [(id: UUID, name: NSTextField, app: NSPopUpButton)] = []
     private let login = NSButton(checkboxWithTitle: "Launch at login", target: nil, action: nil)
     private let shortcutHint = NSTextField(labelWithString: "")
+    private var folderRow: NSGridRow?
     private var recorder: Any?
     private var chord: Shortcut?
     private var heldModifiers: UInt32 = 0
     private var keyIsDown = false
     private static let recordingHint = "Hold 2 to 5 keys together, then let go of all of them."
 
-    override init() {
+    init(actions: PinActions) {
+        self.actions = actions
         window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
         super.init()
         window.title = "Hopdeck Settings"
@@ -42,6 +49,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         login.target = self
         login.action = #selector(loginChanged)
 
+        folderList.orientation = .vertical
+        folderList.alignment = .leading
+        folderList.spacing = 6
+        folderList.translatesAutoresizingMaskIntoConstraints = false
+        folderScroll.contentView = TopClipView()
+        folderScroll.documentView = folderList
+        folderScroll.drawsBackground = false
+        folderScroll.hasVerticalScroller = true
+        folderScroll.autohidesScrollers = true
+        folderHeight.isActive = true
+
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Shortcut:"), NSStackView(views: [shortcut, reset])],
             [NSGridCell.emptyContentView, shortcutHint],
@@ -49,6 +67,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             [NSGridCell.emptyContentView, layoutHint],
             [NSTextField(labelWithString: "Order:"), order],
             [NSTextField(labelWithString: "Folders open in:"), folders],
+            [NSTextField(labelWithString: "Each folder:"), folderScroll],
             [NSTextField(labelWithString: "Websites open in:"), sites],
             [NSGridCell.emptyContentView, login],
         ])
@@ -57,6 +76,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         grid.row(at: 1).topPadding = -6
         grid.row(at: 3).topPadding = -6
         grid.rowAlignment = .firstBaseline
+        folderRow = grid.row(at: 6)
+        folderRow?.rowAlignment = .none
+        folderRow?.yPlacement = .top
         grid.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
         content.addSubview(grid)
@@ -65,11 +87,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
             grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 32),
             grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -32),
-            layoutHint.widthAnchor.constraint(equalToConstant: 300),
+            layoutHint.widthAnchor.constraint(equalToConstant: 340),
+            folderScroll.widthAnchor.constraint(equalToConstant: 340),
+            folderList.topAnchor.constraint(equalTo: folderScroll.contentView.topAnchor),
+            folderList.leadingAnchor.constraint(equalTo: folderScroll.contentView.leadingAnchor),
         ])
         window.contentView = content
         refresh()
-        window.setContentSize(content.fittingSize)
         window.center()
     }
 
@@ -80,7 +104,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         onClose?()
     }
 
-    private func refresh() {
+    func refresh() {
         shortcut.title = recorder == nil ? Settings.shortcut.text : "Hold your keys…"
         if recorder == nil {
             let current = Settings.shortcut
@@ -104,6 +128,39 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         fill(folders, Apps.forFolders, current: Settings.folderApp, standard: "Finder") { Settings.folderApp = $0 }
         fill(sites, Apps.browsers, current: Settings.siteApp, standard: "Default browser") { Settings.siteApp = $0 }
+        refreshFolders()
+    }
+
+    /// One line per pinned folder, to give it an app of its own.
+    private func refreshFolders() {
+        let pins = actions.store.pins(of: .folder).filter(actions.isDirectory)
+        if rows.map(\.id) != pins.map(\.id) || folderHeight.constant == 0 {
+            rows.forEach { $0.name.superview?.removeFromSuperview() }
+            rows = pins.map { pin in
+                let name = NSTextField(labelWithString: ""), app = NSPopUpButton()
+                name.lineBreakMode = .byTruncatingMiddle
+                name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                name.widthAnchor.constraint(equalToConstant: 130).isActive = true
+                app.widthAnchor.constraint(equalToConstant: 180).isActive = true
+                folderList.addArrangedSubview(NSStackView(views: [name, app]))
+                return (pin.id, name, app)
+            }
+            folderRow?.isHidden = rows.isEmpty
+            folderList.layoutSubtreeIfNeeded()
+            // Longer lists scroll; the half row left showing hints at that.
+            let row = folderList.fittingSize.height / CGFloat(max(rows.count, 1))
+            folderHeight.constant = min(folderList.fittingSize.height, (row * 6.5).rounded())
+            if let content = window.contentView { window.setContentSize(content.fittingSize) }
+        }
+        let usual = "Default (\(Settings.folderApp.map { Apps.name(URL(fileURLWithPath: $0)) } ?? "Finder"))"
+        for (row, pin) in zip(rows, pins) {
+            row.name.stringValue = pin.name
+            row.name.toolTip = pin.target
+            row.app.setAccessibilityLabel("App for \(pin.name)")
+            fill(row.app, [Apps.finder] + Apps.forFolders, current: pin.opener, standard: usual) { [actions] app in
+                actions.store.update(pin.id) { $0.opener = app }
+            }
+        }
     }
 
     private func fill(_ popup: NSPopUpButton, _ apps: [URL], current: String?, standard: String,
@@ -218,6 +275,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         _ = HotKey.register(Settings.shortcut)
         refresh()
     }
+}
+
+/// Keeps a short list at the top.
+private final class TopClipView: NSClipView {
+    override var isFlipped: Bool { true }
 }
 
 enum Login {
