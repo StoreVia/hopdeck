@@ -1,0 +1,59 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: make
+
+      - name: Check
+        run: |
+          archs=" $(lipo -archs build/Hopdeck.app/Contents/MacOS/Hopdeck) "
+          echo "Architectures:$archs"
+          for arch in arm64 x86_64; do [[ "$archs" == *" $arch "* ]]; done
+          codesign --verify --strict build/Hopdeck.app
+
+      # ditto keeps the app's permissions, which uploading the folder would lose.
+      - name: Package
+        run: ditto -c -k --keepParent build/Hopdeck.app Hopdeck.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Hopdeck
+          path: Hopdeck.zip
+          if-no-files-found: error
+
+  # Pushing a tag like v1.0.0 also publishes the app as a release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Hopdeck
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Hopdeck.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

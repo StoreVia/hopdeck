@@ -9,9 +9,8 @@ final class Switcher {
         static let icon: CGFloat = 64
         static let padding: CGFloat = 18
         static let label: CGFloat = 92
-        /// The ✕ before the first pin, centered on the first line's icons.
-        static let close = CGRect(x: padding, y: padding + 20, width: 48, height: 48)
-        static let closeColumn: CGFloat = 56
+        /// The ✕ before the first pin, the same size as one.
+        static let close = CGRect(origin: CGPoint(x: padding, y: padding), size: cell)
     }
 
     private let store: PinStore
@@ -201,8 +200,10 @@ final class Switcher {
 
     private func mouse(_ event: NSEvent) {
         let point = content.convert(event.locationInWindow, from: nil)
-        guard let index = ([Self.close] + pins.indices).first(where: { cellFrame($0).contains(point) })
-        else { return }
+        // The whole left side closes, right to the edge, so it needs no aiming.
+        let index = point.x < Metrics.close.maxX
+            ? Self.close : pins.indices.first { cellFrame($0).contains(point) }
+        guard let index else { return }
         switch event.type {
         case .mouseMoved:
             // Ignore a pointer that was simply resting where the panel appeared.
@@ -242,7 +243,7 @@ final class Switcher {
         builtFor = (area, scale)
         let cell = Metrics.cell, padding = Metrics.padding
         let grouped = Settings.layout == .threeLines
-        let labelLeft = padding + Metrics.closeColumn
+        let labelLeft = padding + cell.width
         let left = labelLeft + (grouped ? Metrics.label : 0)
         let widest = max(1, Int((area.width * 0.9 - left - padding) / cell.width))
         let tallest = max(1, Int((area.height * 0.9 - padding * 2) / cell.height))
@@ -286,8 +287,16 @@ final class Switcher {
         content.layer?.addSublayer(highlight)
         highlight.frame = cellFrame(selected).insetBy(dx: 3, dy: 1)
         let close = Metrics.close
-        content.layer?.addSublayer(text("✕", size: 20, alpha: 0.7, scale: scale,
-                                        frame: CGRect(x: close.minX, y: close.midY - 13, width: close.width, height: 26)))
+        let tile = CALayer()
+        tile.backgroundColor = NSColor.white.withAlphaComponent(0.12).cgColor
+        tile.cornerRadius = 12
+        tile.frame = CGRect(x: close.midX - 26, y: close.minY + 18, width: 52, height: 52)
+        content.layer?.addSublayer(tile)
+        content.layer?.addSublayer(text("✕", size: 24, alpha: 0.9, scale: scale,
+                                        frame: CGRect(x: tile.frame.minX, y: tile.frame.midY - 15, width: 52, height: 30)))
+        content.layer?.addSublayer(text("Close", size: 12, alpha: 0.95, scale: scale,
+                                        frame: CGRect(x: close.minX + 8, y: close.minY + 82, width: close.width - 16,
+                                                      height: 17)))
         for (index, pin) in pins.enumerated() {
             let frame = cellFrame(index)
             let icon = CALayer()

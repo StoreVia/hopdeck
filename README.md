@@ -18,6 +18,10 @@ make install
 
 This builds Hopdeck, copies it to `/Applications` and opens it. To have the shortcut ready after a restart, choose **Launch at Login** from the menu bar icon.
 
+### Prebuilt
+
+Every push is built by GitHub Actions. Open the latest [Build run](https://github.com/StoreVia/hopdeck/actions/workflows/build.yml) and download **Hopdeck** (you need to be signed in to GitHub). These builds aren't signed by an Apple developer account, so macOS blocks them the first time: allow Hopdeck in System Settings › Privacy & Security.
+
 ## Use
 
 **Pin things.** Press **+** next to Apps, Folders or Websites, or drag them into the window. Drag tiles to rearrange them.
