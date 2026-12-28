@@ -8,8 +8,10 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
     private let actions: PinActions
     private let grid = PinGrid()
     private var reordering = false
+    private let openSettings: () -> Void
 
-    init(store: PinStore, actions: PinActions) {
+    init(store: PinStore, actions: PinActions, openSettings: @escaping () -> Void) {
+        self.openSettings = openSettings
         self.store = store
         self.actions = actions
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 560),
@@ -17,7 +19,7 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
                           backing: .buffered, defer: true)
         super.init()
         window.title = "Hopdeck"
-        window.subtitle = "Hold ⌃⌘ and press ⇥ from anywhere"
+        refreshShortcut()
         window.minSize = NSSize(width: 380, height: 320)
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -41,6 +43,16 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
         grid.onMove = { [unowned self] in move(from: $0, to: $1) }
         grid.menuFor = { [unowned self] in actions.menu(for: pin(at: $0)) }
 
+        let gear = NSButton(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")!,
+                            target: self, action: #selector(settingsPressed))
+        gear.isBordered = false
+        gear.toolTip = "Settings"
+        gear.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = gear
+        accessory.layoutAttribute = .trailing
+        window.addTitlebarAccessoryViewController(accessory)
+
         let scroll = NSScrollView()
         scroll.documentView = grid
         scroll.hasVerticalScroller = true
@@ -49,9 +61,15 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
     }
 
     func reload() { if !reordering { grid.reloadData() } }
+    func refreshShortcut() {
+        window.subtitle = "Hold \(Settings.shortcut.modifierText) and press \(Settings.shortcut.key) from anywhere"
+    }
+
+    @objc private func settingsPressed() { openSettings() }
+
     func windowWillClose(_ notification: Notification) { onClose?() }
 
-    private func pins(in section: Int) -> [Pin] { store.pins(of: Pin.Kind.allCases[section]) }
+    private func pins(in section: Int) -> [Pin] { store.pins(of: Settings.order[section]) }
     private func pin(at path: IndexPath) -> Pin { pins(in: path.section)[path.item] }
 
     // MARK: Data
@@ -73,7 +91,7 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
                         at path: IndexPath) -> NSView {
         let header = view.makeSupplementaryView(ofKind: kind, withIdentifier: SectionHeader.id,
                                                 for: path) as! SectionHeader
-        let section = Pin.Kind.allCases[path.section]
+        let section = Settings.order[path.section]
         header.show(section, empty: pins(in: path.section).isEmpty) { [actions] in
             section == .site ? actions.addSite() : actions.addFiles(section)
         }

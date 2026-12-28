@@ -1,13 +1,14 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// The ⌃⌘⇥ overlay. The panel and its layers are built when pins change, not
+/// The overlay shown by the shortcut. The panel and its layers are built when pins change, not
 /// when the shortcut is pressed; showing it only orders a finished window in.
 final class Switcher {
     private enum Metrics {
         static let cell = CGSize(width: 104, height: 108)
         static let icon: CGFloat = 64
         static let padding: CGFloat = 18
+        static let label: CGFloat = 92
     }
 
     private let store: PinStore
@@ -18,9 +19,15 @@ final class Switcher {
     private let content = FlippedView()
 
     private var pins: [Pin] = []
-    private var columns = 1
+    private var frames: [CGRect] = []
+    /// Pin indices as they appear on screen, line by line.
+    private var lines: [[Int]] = []
+    /// Three-line layout only: line number to the pins it holds.
+    private var sections: [Int: Range<Int>] = [:]
+    private var pickedSection: Int?
     private var selected = 0
     private var stale = true
+    private var shortcut = Settings.shortcut
     private var builtFor: (size: CGSize, scale: CGFloat) = (.zero, 0)
 
     private var ticker: Timer?
@@ -48,11 +55,13 @@ final class Switcher {
         panel.onModifiers = { [unowned self] in commitIfReleased() }
         panel.onMouse = { [unowned self] in mouse($0) }
 
-        store.onChange.append { [unowned self] in
+        let changed = { [unowned self] in
             stale = true
             // Coalesce, and rebuild now so the next press has nothing to do.
             DispatchQueue.main.async { [weak self] in self?.prepare() }
         }
+        store.onChange.append(changed)
+        Settings.onChange.append(changed)
         prepare()
         warmUp()
     }
@@ -70,6 +79,8 @@ final class Switcher {
     func show(backwards: Bool = false) {
         prepare()
         guard !pins.isEmpty else { return onEmpty() }
+        shortcut = Settings.shortcut
+        pickedSection = nil
         select(backwards ? pins.count - 1 : 0)
         mouseAtShow = NSEvent.mouseLocation
         panel.orderFrontRegardless()
@@ -97,7 +108,7 @@ final class Switcher {
     }
 
     private func commitIfReleased() {
-        guard panel.isVisible, !NSEvent.modifierFlags.isSuperset(of: [.command, .control]) else { return }
+        guard panel.isVisible, !NSEvent.modifierFlags.contains(shortcut.hold.flag) else { return }
         commit()
     }
 
@@ -110,6 +121,7 @@ final class Switcher {
 
     private func step(_ delta: Int) {
         guard !pins.isEmpty else { return }
+        pickedSection = nil
         select((selected + delta + pins.count) % pins.count)
     }
 
@@ -129,15 +141,42 @@ final class Switcher {
         case kVK_Return, kVK_ANSI_KeypadEnter: commit()
         case kVK_RightArrow: step(1)
         case kVK_LeftArrow: step(-1)
-        case kVK_DownArrow: if selected + columns < pins.count { select(selected + columns) }
-        case kVK_UpArrow: if selected >= columns { select(selected - columns) }
+        case kVK_DownArrow: moveLine(1)
+        case kVK_UpArrow: moveLine(-1)
+        case kVK_ANSI_C:
+            let pin = pins[selected]
+            hide()
+            actions.copy(pin)
+        // The shortcut's own key, when its other modifiers were let go. Not ⌘⇥: macOS keeps that.
+        case Int(shortcut.keyCode): step(event.modifierFlags.contains(.shift) ? -1 : 1)
         default:
-            guard let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }),
-                  digit > 0, pins.indices.contains(digit - 1) else { return true }
-            select(digit - 1)
-            commit()
+            if let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }), digit > 0 { number(digit) }
         }
         return true
+    }
+
+    private func moveLine(_ delta: Int) {
+        pickedSection = nil
+        guard let line = lines.firstIndex(where: { $0.contains(selected) }),
+              lines.indices.contains(line + delta), let column = lines[line].firstIndex(of: selected) else { return }
+        select(lines[line + delta][min(column, lines[line + delta].count - 1)])
+    }
+
+    /// One line: the number opens that pin. Three lines: first the line, then the pin.
+    private func number(_ digit: Int) {
+        let range: Range<Int>
+        if sections.isEmpty {
+            range = pins.indices
+        } else if let picked = pickedSection, let section = sections[picked] {
+            range = section
+        } else {
+            guard let section = sections[digit] else { return NSSound.beep() }
+            pickedSection = digit
+            return select(section.lowerBound)
+        }
+        guard digit <= range.count else { return NSSound.beep() }
+        select(range.lowerBound + digit - 1)
+        commit()
     }
 
     private func mouse(_ event: NSEvent) {
@@ -180,16 +219,43 @@ final class Switcher {
     private func build(for area: CGSize, scale: CGFloat) {
         stale = false
         builtFor = (area, scale)
-        let cell = Metrics.cell, padding = Metrics.padding * 2
-        let widest = max(1, Int((area.width * 0.9 - padding) / cell.width))
-        let tallest = max(1, Int((area.height * 0.9 - padding) / cell.height))
-        pins = Array(store.pins.prefix(widest * tallest))
+        let cell = Metrics.cell, padding = Metrics.padding
+        let grouped = Settings.layout == .threeLines
+        let left = padding + (grouped ? Metrics.label : 0)
+        let widest = max(1, Int((area.width * 0.9 - left - padding) / cell.width))
+        let tallest = max(1, Int((area.height * 0.9 - padding * 2) / cell.height))
+
+        pins = []
+        frames = []
+        lines = []
+        sections = [:]
+        var badges: [Int] = [], labels: [(Int, Pin.Kind, CGFloat)] = []
+        let order = Settings.order
+        let sorted = order.map { store.pins(of: $0) }
+        let groups = grouped ? sorted : [sorted.flatMap { $0 }]
+        for (number, group) in groups.enumerated() where !group.isEmpty && lines.count < tallest {
+            let start = pins.count
+            if grouped {
+                labels.append((number + 1, order[number], padding + CGFloat(lines.count) * cell.height))
+            }
+            for (index, pin) in group.enumerated() {
+                if index % widest == 0 {
+                    guard lines.count < tallest else { break }
+                    lines.append([])
+                }
+                frames.append(CGRect(x: left + CGFloat(index % widest) * cell.width,
+                                     y: padding + CGFloat(lines.count - 1) * cell.height,
+                                     width: cell.width, height: cell.height))
+                lines[lines.count - 1].append(pins.count)
+                pins.append(pin)
+                badges.append(index + 1)
+            }
+            if grouped { sections[number + 1] = start..<pins.count }
+        }
         guard !pins.isEmpty else { return hide() }
-        columns = min(pins.count, widest)
         selected = min(selected, pins.count - 1)
-        let rows = (pins.count + columns - 1) / columns
-        panel.setContentSize(NSSize(width: CGFloat(columns) * cell.width + padding,
-                                    height: CGFloat(rows) * cell.height + padding))
+        panel.setContentSize(NSSize(width: frames.map(\.maxX).max()! + padding,
+                                    height: frames.map(\.maxY).max()! + padding))
         content.frame = panel.contentView!.bounds
 
         CATransaction.begin()
@@ -207,11 +273,16 @@ final class Switcher {
             content.layer?.addSublayer(text(
                 pin.name, size: 12, alpha: 0.95, scale: scale,
                 frame: CGRect(x: frame.minX + 8, y: frame.minY + 82, width: frame.width - 16, height: 17)))
-            if index < 9 {
+            if badges[index] <= 9 {
                 content.layer?.addSublayer(text(
-                    String(index + 1), size: 10, alpha: 0.45, scale: scale,
+                    String(badges[index]), size: 10, alpha: 0.45, scale: scale,
                     frame: CGRect(x: frame.minX + 6, y: frame.minY + 5, width: 14, height: 13)))
             }
+        }
+        for (number, kind, y) in labels {
+            content.layer?.addSublayer(text("\(number)  \(kind.title)", size: 13, alpha: 0.6, scale: scale,
+                                            frame: CGRect(x: padding + 8, y: y + 36, width: Metrics.label - 8,
+                                                          height: 18), alignment: .left))
         }
         CATransaction.commit()
     }
@@ -227,19 +298,16 @@ final class Switcher {
         panel.alphaValue = 1
     }
 
-    private func cellFrame(_ index: Int) -> CGRect {
-        CGRect(x: Metrics.padding + CGFloat(index % columns) * Metrics.cell.width,
-               y: Metrics.padding + CGFloat(index / columns) * Metrics.cell.height,
-               width: Metrics.cell.width, height: Metrics.cell.height)
-    }
+    private func cellFrame(_ index: Int) -> CGRect { frames[index] }
 
-    private func text(_ string: String, size: CGFloat, alpha: CGFloat, scale: CGFloat, frame: CGRect) -> CATextLayer {
+    private func text(_ string: String, size: CGFloat, alpha: CGFloat, scale: CGFloat, frame: CGRect,
+                      alignment: CATextLayerAlignmentMode = .center) -> CATextLayer {
         let layer = CATextLayer()
         layer.string = string
         layer.font = NSFont.systemFont(ofSize: size, weight: .medium)
         layer.fontSize = size
         layer.foregroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
-        layer.alignmentMode = .center
+        layer.alignmentMode = alignment
         layer.truncationMode = .middle
         layer.contentsScale = scale
         layer.frame = frame
@@ -285,7 +353,7 @@ private final class SwitcherPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
-    // ⌃⌘ is held down, so keys arrive as key equivalents and a left click looks
+    // Modifiers are held down, so keys arrive as key equivalents and a left click looks
     // like a control-click. Reading raw events here avoids both conversions.
     override func performKeyEquivalent(with event: NSEvent) -> Bool { onKey?(event) ?? false }
 

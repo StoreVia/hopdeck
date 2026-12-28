@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var actions = PinActions(store: store)
     private lazy var switcher = Switcher(store: store, actions: actions) { [unowned self] in showWindow() }
     private var main: MainWindow?
+    private var settings: SettingsWindow?
     private var statusItem: NSStatusItem?
     private var activity: NSObjectProtocol?
 
@@ -28,14 +29,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
 
         store.onChange.append { [unowned self] in main?.reload() }
+        Settings.onChange.append { [unowned self] in
+            main?.refreshShortcut()
+            main?.reload()
+        }
         HotKey.handler = { [switcher] backwards, pressed in
             pressed ? switcher.press(backwards: backwards) : switcher.tabReleased()
         }
-        if !HotKey.register() {
+        if !HotKey.register(Settings.shortcut) {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
-            alert.messageText = "⌃⌘⇥ is already taken"
-            alert.informativeText = "Another app is using this shortcut. Turn it off there, then reopen Hopdeck."
+            alert.messageText = "\(Settings.shortcut.text) is already taken"
+            alert.informativeText = "Another app is using this shortcut. Choose a different one in Hopdeck's Settings."
             alert.runModal()
         }
         if !atLogin { showWindow() }
@@ -49,10 +54,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The Dock icon is there only while the window is.
     private func showWindow() {
         if main == nil {
-            main = MainWindow(store: store, actions: actions)
+            main = MainWindow(store: store, actions: actions) { [unowned self] in showSettings() }
             main?.onClose = { [unowned self] in
-                NSApp.setActivationPolicy(.accessory)
-                DispatchQueue.main.async { self.main = nil }
+                DispatchQueue.main.async {
+                    self.main = nil
+                    self.hideDockIconIfDone()
+                }
             }
         }
         NSApp.setActivationPolicy(.regular)
@@ -60,21 +67,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         main?.window.makeKeyAndOrderFront(nil)
     }
 
+    @objc private func showSettings() {
+        if settings == nil {
+            settings = SettingsWindow()
+            settings?.onClose = { [unowned self] in
+                DispatchQueue.main.async {
+                    self.settings = nil
+                    self.hideDockIconIfDone()
+                }
+            }
+        }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        settings?.window.makeKeyAndOrderFront(nil)
+    }
+
+    private func hideDockIconIfDone() {
+        if main == nil, settings == nil { NSApp.setActivationPolicy(.accessory) }
+    }
+
     // MARK: Menus
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.addItem(ActionItem("Open Hopdeck") { [unowned self] in showWindow() })
-        menu.addItem(ActionItem("Launch at Login", checked: SMAppService.mainApp.status == .enabled) {
-            do {
-                let service = SMAppService.mainApp
-                if service.status == .enabled { try service.unregister() } else { try service.register() }
-                if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-            } catch {
-                NSApp.activate(ignoringOtherApps: true)
-                NSAlert(error: error).runModal()
-            }
-        })
+        menu.addItem(ActionItem("Settings…") { [unowned self] in showSettings() })
+        menu.addItem(ActionItem("Launch at Login", checked: SMAppService.mainApp.status == .enabled) { Login.toggle() })
         menu.addItem(.separator())
         menu.addItem(ActionItem("Quit Hopdeck") { NSApp.terminate(nil) })
     }
@@ -89,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let bar = NSMenu()
         bar.addItem(menu("Hopdeck", [
             ("About Hopdeck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+            ("Settings…", #selector(showSettings), ","),
             ("Hide Hopdeck", #selector(NSApplication.hide(_:)), "h"),
             ("Quit Hopdeck", #selector(NSApplication.terminate(_:)), "q")]))
         bar.addItem(menu("Edit", [

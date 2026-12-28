@@ -22,17 +22,26 @@ This builds Hopdeck, copies it to `/Applications` and opens it. To have the shor
 
 **Pin things.** Press **+** next to Apps, Folders or Websites, or drag them into the window. Drag tiles to rearrange them.
 
-**Switch.** While holding ⌃⌘:
+**Switch.** Hold ⌃⌘ and press ⇥. The switcher stays open until you let go of ⌘, so you can release ⌃:
 
 | Key | Does |
 | --- | --- |
-| ⇥ / ⇧⇥ | Next / previous (hold to keep moving) |
+| ⇥ / ⇧⇥ | Next / previous, with ⌃⌘ held (macOS keeps ⌘⇥ for itself) |
 | Arrow keys | Move |
-| 1–9 | Open that pin |
-| Release, Return or click | Open the selected pin |
+| 1–9 | Open that pin. With three lines, press the line and then the pin |
+| C | Copy the URL or path |
+| Release ⌘, Return or click | Open the selected pin |
 | Esc | Cancel |
 
-**Right-click** a pin, in the window or the switcher, to open a folder with VS Code, Cursor, Zed, Terminal or any other app you have. **Always Open With** makes that choice permanent for the pin.
+**Right-click** a pin, in the window or the switcher, to open a folder in Finder, VS Code, Cursor, Zed, Terminal or any other app you have, open a website in a specific browser, or copy its URL. **Always Open With** makes that choice permanent for the pin.
+
+**Settings** (the gear, or ⌘,) has:
+
+- the shortcut
+- a switcher with a single line, or three lines for apps, folders and websites
+- which section comes first
+- the default app for folders and the default browser for websites
+- launch at login
 
 ## Speed and weight
 
@@ -40,7 +49,7 @@ Measured on an Apple silicon Mac with macOS 27.3:
 
 | | |
 | --- | --- |
-| Shortcut received to frame submitted | 2–3 ms median, 10 ms worst |
+| Shortcut received to frame submitted | 2–4 ms median, 10 ms worst |
 | CPU time while idle | None measurable over 20 s |
 | Memory | About 28 MB |
 | App size | 0.7 MB, Apple silicon and Intel |

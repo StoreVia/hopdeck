@@ -19,17 +19,51 @@ final class ActionItem: NSMenuItem {
     @objc private func fire() { run() }
 }
 
+/// Finding installed apps that can open pins.
+enum Apps {
+    private static let folderApps = [
+        "com.rokartur.rscode", "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders",
+        "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "dev.zed.Zed", "com.sublimetext.4",
+        "com.apple.dt.Xcode", "com.jetbrains.intellij", "com.jetbrains.WebStorm", "com.jetbrains.pycharm",
+        "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "com.apple.Terminal",
+    ]
+
+    static let finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+
+    /// Editors and terminals offered first for folders, when installed.
+    static var forFolders: [URL] {
+        folderApps.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+    }
+
+    static var browsers: [URL] { sorted(able(toOpen: URL(string: "https://example.com")!)) }
+
+    /// Leaves out helper apps that virtual machines and similar tools register elsewhere.
+    static func able(toOpen url: URL) -> [URL] {
+        let places = ["/Applications/", "/System/", NSHomeDirectory() + "/Applications/"]
+        return NSWorkspace.shared.urlsForApplications(toOpen: url).filter { app in
+            places.contains { app.path.hasPrefix($0) }
+        }
+    }
+
+    static func sorted(_ apps: [URL]) -> [URL] {
+        Set(apps.map(\.path)).map { URL(fileURLWithPath: $0) }
+            .sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+    }
+
+    static func name(_ app: URL) -> String { app.deletingPathExtension().lastPathComponent }
+
+    static func choose() -> URL? {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
 /// Opening pins, and the right-click menu shared by the window and the switcher.
 struct PinActions {
     let store: PinStore
-
-    /// Offered at the top of a folder's menu when installed.
-    private static let folderApps = [
-        "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.todesktop.230313mzl4w4u92",
-        "com.exafunction.windsurf", "dev.zed.Zed", "com.sublimetext.4", "com.apple.dt.Xcode",
-        "com.jetbrains.intellij", "com.jetbrains.WebStorm", "com.jetbrains.pycharm",
-        "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "com.apple.Terminal",
-    ]
 
     func open(_ pin: Pin, with app: URL? = nil) {
         guard let url = pin.url else { return NSSound.beep() }
@@ -44,7 +78,7 @@ struct PinActions {
                 NSAlert(error: error).runModal()
             }
         }
-        let opener = app ?? pin.opener.map { URL(fileURLWithPath: $0) }
+        let opener = app ?? pin.opener.map { URL(fileURLWithPath: $0) } ?? preferred(pin)
         if pin.kind == .app {
             NSWorkspace.shared.openApplication(at: url, configuration: configuration, completionHandler: report)
         } else if let opener, FileManager.default.fileExists(atPath: opener.path) {
@@ -55,36 +89,52 @@ struct PinActions {
         }
     }
 
+    /// The app set for this kind of pin in Settings. Pinned files keep their own default app.
+    private func preferred(_ pin: Pin) -> URL? {
+        let path = pin.kind == .site ? Settings.siteApp : isDirectory(pin) ? Settings.folderApp : nil
+        return path.map { URL(fileURLWithPath: $0) }.flatMap {
+            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        }
+    }
+
+    private func isDirectory(_ pin: Pin) -> Bool {
+        var directory: ObjCBool = false
+        return pin.kind == .folder && FileManager.default.fileExists(atPath: pin.target, isDirectory: &directory)
+            && directory.boolValue
+    }
+
+    func copy(_ pin: Pin) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(pin.target, forType: .string)
+    }
+
     func menu(for pin: Pin) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(ActionItem("Open") { open(pin) })
+        let current = pin.opener.map { URL(fileURLWithPath: $0) } ?? preferred(pin)
+        menu.addItem(ActionItem(current.map { "Open in \(Apps.name($0))" } ?? "Open", icon: current) { open(pin) })
 
         if pin.kind != .app, let url = pin.url {
-            let apps = NSWorkspace.shared.urlsForApplications(toOpen: url)
-            if pin.kind == .folder {
-                let quick = Self.folderApps.compactMap {
-                    NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
-                }
-                for app in quick {
-                    menu.addItem(ActionItem("Open with \(name(app))", icon: app) { open(pin, with: app) })
-                }
+            let folder = isDirectory(pin)
+            let quick = folder ? [Apps.finder] + Apps.forFolders : pin.kind == .site ? Apps.browsers : []
+            for app in quick where app.path != current?.path {
+                menu.addItem(ActionItem("Open in \(Apps.name(app))", icon: app) { open(pin, with: app) })
             }
+            menu.addItem(.separator())
+            let apps = quick + Apps.able(toOpen: url)
             menu.addItem(submenu("Open With", appItems(apps, checked: nil) { open(pin, with: $0) }))
-            let standard = ActionItem("System Default", checked: pin.opener == nil) {
-                store.update(pin.id) { $0.opener = nil }
-            }
+            let usual = preferred(pin).map { "Default (\(Apps.name($0)))" } ?? "Default"
+            let standard = ActionItem(usual, checked: pin.opener == nil) { store.update(pin.id) { $0.opener = nil } }
             menu.addItem(submenu("Always Open With", [standard, .separator()]
                 + appItems(apps, checked: pin.opener) { app in store.update(pin.id) { $0.opener = app.path } }))
         }
 
         menu.addItem(.separator())
+        menu.addItem(ActionItem(pin.kind == .site ? "Copy URL" : "Copy Path") { copy(pin) })
         if pin.kind != .site, let url = pin.url {
-            menu.addItem(ActionItem("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) })
+            menu.addItem(ActionItem("Show in Enclosing Folder") {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            })
         }
-        menu.addItem(ActionItem(pin.kind == .site ? "Copy Address" : "Copy Path") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(pin.target, forType: .string)
-        })
         menu.addItem(.separator())
         menu.addItem(ActionItem("Rename…") { rename(pin) })
         menu.addItem(ActionItem("Unpin") { store.remove(pin.id) })
@@ -176,19 +226,10 @@ struct PinActions {
     }
 
     private func appItems(_ apps: [URL], checked: String?, _ pick: @escaping (URL) -> Void) -> [NSMenuItem] {
-        var paths = Set(apps.map(\.path))
-        if let checked { paths.insert(checked) }
-        let items: [NSMenuItem] = paths.map { URL(fileURLWithPath: $0) }
-            .sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
-            .map { app in ActionItem(name(app), checked: app.path == checked, icon: app) { pick(app) } }
-        return items + [.separator(), ActionItem("Other…") {
-            NSApp.activate(ignoringOtherApps: true)
-            let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.application]
-            panel.directoryURL = URL(fileURLWithPath: "/Applications")
-            if panel.runModal() == .OK, let app = panel.url { pick(app) }
-        }]
+        let all = Apps.sorted(apps + (checked.map { [URL(fileURLWithPath: $0)] } ?? []))
+        let items: [NSMenuItem] = all.map { app in
+            ActionItem(Apps.name(app), checked: app.path == checked, icon: app) { pick(app) }
+        }
+        return items + [.separator(), ActionItem("Other…") { if let app = Apps.choose() { pick(app) } }]
     }
-
-    private func name(_ app: URL) -> String { app.deletingPathExtension().lastPathComponent }
 }
