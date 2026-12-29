@@ -7,12 +7,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     var onClose: (() -> Void)?
 
     private let shortcut = NSButton()
-    private let layout = NSSegmentedControl(labels: ["Single line", "Three lines"], trackingMode: .selectOne,
+    private let layout = NSSegmentedControl(labels: ["Single line", "Separate lines"], trackingMode: .selectOne,
                                             target: nil, action: nil)
     private let layoutHint = NSTextField(labelWithString: "")
     private let order = NSPopUpButton()
     private let folders = NSPopUpButton()
     private let sites = NSPopUpButton()
+    private let monitors = Choice()
+    private let functionKeys = Choice()
+    private let monitorsHint = NSTextField(labelWithString: "Adds your external monitors, to turn each one off and on.")
+    private let functionKeysHint = NSTextField(
+        labelWithString: "Adds a button to swap F1–F12 with brightness and sound.")
     private let login = NSButton(checkboxWithTitle: "Launch at login", target: nil, action: nil)
     private let shortcutHint = NSTextField(labelWithString: "")
     private var recorder: Any?
@@ -35,10 +40,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let reset = NSButton(title: "Reset", target: self, action: #selector(resetShortcut))
         layout.target = self
         layout.action = #selector(layoutChanged)
-        for hint in [shortcutHint, layoutHint] {
+        for hint in [shortcutHint, layoutHint, monitorsHint, functionKeysHint] {
             hint.font = .systemFont(ofSize: 11)
             hint.textColor = .secondaryLabelColor
         }
+        monitors.onPick = { Settings.monitors = $0 }
+        functionKeys.onPick = { Settings.functionKeys = $0 }
         login.target = self
         login.action = #selector(loginChanged)
 
@@ -50,12 +57,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             [NSTextField(labelWithString: "Order:"), order],
             [NSTextField(labelWithString: "Folders open in:"), folders],
             [NSTextField(labelWithString: "Websites open in:"), sites],
+            [NSTextField(labelWithString: "Monitor switch:"), monitors],
+            [NSGridCell.emptyContentView, monitorsHint],
+            [NSTextField(labelWithString: "Function key switch:"), functionKeys],
+            [NSGridCell.emptyContentView, functionKeysHint],
             [NSGridCell.emptyContentView, login],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowSpacing = 12
-        grid.row(at: 1).topPadding = -6
-        grid.row(at: 3).topPadding = -6
+        for hint in [1, 3, 8, 10] { grid.row(at: hint).topPadding = -6 }
         grid.rowAlignment = .firstBaseline
         grid.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
@@ -65,7 +75,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -24),
             grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 32),
             grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -32),
-            layoutHint.widthAnchor.constraint(equalToConstant: 300),
+            layoutHint.widthAnchor.constraint(equalToConstant: 330),
         ])
         window.contentView = content
         refresh()
@@ -101,6 +111,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         order.menu = menu
         order.selectItem(at: menu.items.firstIndex { $0.state == .on } ?? 0)
+        monitors.isOn = Settings.monitors
+        functionKeys.isOn = Settings.functionKeys
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         fill(folders, Apps.forFolders, current: Settings.folderApp, standard: "Finder") { Settings.folderApp = $0 }
         fill(sites, Apps.browsers, current: Settings.siteApp, standard: "Default browser") { Settings.siteApp = $0 }
@@ -218,6 +230,31 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         _ = HotKey.register(Settings.shortcut)
         refresh()
     }
+}
+
+/// Off and On radio buttons.
+private final class Choice: NSStackView {
+    var onPick: ((Bool) -> Void)?
+    private lazy var off = NSButton(radioButtonWithTitle: "Off", target: self, action: #selector(picked))
+    private lazy var on = NSButton(radioButtonWithTitle: "On", target: self, action: #selector(picked))
+
+    var isOn: Bool {
+        get { on.state == .on }
+        set {
+            on.state = newValue ? .on : .off
+            off.state = newValue ? .off : .on
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        spacing = 16
+        addArrangedSubview(off)
+        addArrangedSubview(on)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    @objc private func picked() { onPick?(isOn) }
 }
 
 enum Login {

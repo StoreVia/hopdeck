@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu?.delegate = self
         statusItem = item
 
+        Controls.onChange = { [store] in store.notify() }
+        Controls.start()
         store.onChange.append { [unowned self] in main?.reload() }
         Settings.onChange.append { [unowned self] in
             main?.refreshShortcut()
@@ -47,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !atLogin { showWindow() }
     }
 
+    func applicationWillTerminate(_ notification: Notification) { Controls.restore() }
+
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         showWindow()
         return false
@@ -63,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        Controls.refresh() // an unplugged monitor that was off goes unannounced
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         main?.window.makeKeyAndOrderFront(nil)

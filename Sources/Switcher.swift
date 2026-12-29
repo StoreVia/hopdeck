@@ -24,7 +24,7 @@ final class Switcher {
     private var frames: [CGRect] = []
     /// Pin indices as they appear on screen, line by line.
     private var lines: [[Int]] = []
-    /// Three-line layout only: line number to the pins it holds.
+    /// Separate lines only: line number to the pins it holds.
     private var sections: [Int: Range<Int>] = [:]
     private var pickedSection: Int?
     /// A pin's index, or `close`.
@@ -122,6 +122,8 @@ final class Switcher {
         guard pins.indices.contains(selected) else { return hide() }
         let pin = pins[selected]
         hide()
+        // Turning a monitor off takes a moment, so let the switcher disappear first.
+        if pin.kind == .control { return DispatchQueue.main.async { [actions] in actions.open(pin) } }
         actions.open(pin)
     }
 
@@ -152,7 +154,7 @@ final class Switcher {
         case kVK_DownArrow: moveLine(1)
         case kVK_UpArrow: moveLine(-1)
         case kVK_ANSI_C:
-            guard pins.indices.contains(selected) else { return true }
+            guard pins.indices.contains(selected), pins[selected].kind != .control else { return true }
             let pin = pins[selected]
             hide()
             actions.copy(pin)
@@ -181,7 +183,7 @@ final class Switcher {
         select(lines[line + delta][min(column, lines[line + delta].count - 1)])
     }
 
-    /// One line: the number opens that pin. Three lines: first the line, then the pin.
+    /// One line: the number opens that pin. Separate lines: first the line, then the pin.
     private func number(_ digit: Int) {
         let range: Range<Int>
         if sections.isEmpty {
@@ -253,7 +255,7 @@ final class Switcher {
         lines = []
         sections = [:]
         var badges: [Int] = [], labels: [(Int, Pin.Kind, CGFloat)] = []
-        let order = Settings.order
+        let order = Settings.sections
         let sorted = order.map { store.pins(of: $0) }
         let groups = grouped ? sorted : [sorted.flatMap { $0 }]
         for (number, group) in groups.enumerated() where !group.isEmpty && lines.count < tallest {

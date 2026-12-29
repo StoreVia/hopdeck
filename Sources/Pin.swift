@@ -3,12 +3,17 @@ import Foundation
 struct Pin: Codable, Equatable {
     enum Kind: String, Codable, CaseIterable {
         case app, folder, site
+        /// Something to switch rather than open. Made by `Controls`, never saved.
+        case control
+
+        static let allCases: [Kind] = [.app, .folder, .site]
 
         var title: String {
             switch self {
             case .app: return "Apps"
             case .folder: return "Folders"
             case .site: return "Websites"
+            case .control: return "Controls"
             }
         }
     }
@@ -30,6 +35,13 @@ struct Pin: Codable, Equatable {
         kind = url.pathExtension.lowercased() == "app" ? .app : .folder
         name = kind == .app ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent
         target = url.path
+    }
+
+    init(control: String, name: String, id: UUID) {
+        self.id = id
+        self.name = name
+        kind = .control
+        target = control
     }
 
     /// Accepts "github.com" as well as a full URL.
@@ -71,7 +83,9 @@ final class PinStore {
         }
     }
 
-    func pins(of kind: Pin.Kind) -> [Pin] { pins.filter { $0.kind == kind } }
+    func pins(of kind: Pin.Kind) -> [Pin] {
+        kind == .control ? Controls.pins : pins.filter { $0.kind == kind }
+    }
 
     /// Adds pins, skipping targets that are already pinned. Returns the ones added.
     @discardableResult

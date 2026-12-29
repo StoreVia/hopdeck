@@ -91,6 +91,21 @@ enum Settings {
         set { set(newValue.map(\.rawValue).joined(separator: ","), "order") }
     }
 
+    /// The order, then the controls if any are turned on.
+    static var sections: [Pin.Kind] { order + (Controls.pins.isEmpty ? [] : [.control]) }
+
+    /// Buttons that turn external monitors off and on.
+    static var monitors: Bool {
+        get { defaults.bool(forKey: "monitors") }
+        set { set(newValue, "monitors") }
+    }
+
+    /// A button that swaps F1–F12 with the brightness and sound keys.
+    static var functionKeys: Bool {
+        get { defaults.bool(forKey: "functionKeys") }
+        set { set(newValue, "functionKeys") }
+    }
+
     /// Paths of the apps folders and websites open in. nil means the system default.
     static var folderApp: String? {
         get { defaults.string(forKey: "folderApp") }

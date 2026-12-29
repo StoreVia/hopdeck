@@ -12,6 +12,8 @@ enum Icons {
         let image: CGImage
         if pin.kind == .site {
             image = NSImage(contentsOf: file(pin.id)).map(siteTile) ?? letterTile(pin)
+        } else if pin.kind == .control {
+            image = controlTile(pin)
         } else {
             let icon = NSWorkspace.shared.icon(forFile: pin.target)
             image = render { icon.draw(in: $0) }
@@ -117,6 +119,22 @@ enum Icons {
             tile.fill()
             let largest = icon.representations.map(\.pixelsWide).max() ?? 0
             icon.draw(in: largest >= 100 ? tile : tile.insetBy(dx: 22, dy: 22))
+        }
+    }
+
+    /// Blue, or grey for a monitor that is off.
+    private static func controlTile(_ pin: Pin) -> CGImage {
+        let on = Controls.isLit(pin)
+        let style = NSImage.SymbolConfiguration(pointSize: 46, weight: .medium)
+            .applying(.init(paletteColors: [.white.withAlphaComponent(on ? 1 : 0.6)]))
+        let symbol = NSImage(systemSymbolName: Controls.symbol(pin), accessibilityDescription: nil)?
+            .withSymbolConfiguration(style)
+        return render { bounds in
+            (on ? NSColor(srgbRed: 0.16, green: 0.47, blue: 0.96, alpha: 1) : NSColor(white: 0.36, alpha: 1)).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 12, dy: 12), xRadius: 24, yRadius: 24).fill()
+            guard let symbol else { return }
+            symbol.draw(in: NSRect(x: bounds.midX - symbol.size.width / 2, y: bounds.midY - symbol.size.height / 2,
+                                   width: symbol.size.width, height: symbol.size.height))
         }
     }
 

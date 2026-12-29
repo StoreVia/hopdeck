@@ -72,12 +72,12 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
 
     func windowWillClose(_ notification: Notification) { onClose?() }
 
-    private func pins(in section: Int) -> [Pin] { store.pins(of: Settings.order[section]) }
+    private func pins(in section: Int) -> [Pin] { store.pins(of: Settings.sections[section]) }
     private func pin(at path: IndexPath) -> Pin { pins(in: path.section)[path.item] }
 
     // MARK: Data
 
-    func numberOfSections(in collectionView: NSCollectionView) -> Int { Pin.Kind.allCases.count }
+    func numberOfSections(in collectionView: NSCollectionView) -> Int { Settings.sections.count }
 
     func collectionView(_ view: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
         pins(in: section).count
@@ -94,7 +94,7 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
                         at path: IndexPath) -> NSView {
         let header = view.makeSupplementaryView(ofKind: kind, withIdentifier: SectionHeader.id,
                                                 for: path) as! SectionHeader
-        let section = Settings.order[path.section]
+        let section = Settings.sections[path.section]
         header.show(section, empty: pins(in: path.section).isEmpty) { [actions] in
             section == .site ? actions.addSite() : actions.addFiles(section)
         }
@@ -109,6 +109,7 @@ final class MainWindow: NSObject, NSWindowDelegate, NSCollectionViewDataSource, 
     // MARK: Arranging and dropping
 
     private func move(from: IndexPath, to: IndexPath) {
+        guard pin(at: from).kind != .control else { return }
         reordering = true
         store.move(pin(at: from).id, to: to.item > from.item ? to.item + 1 : to.item)
         reordering = false
@@ -190,7 +191,7 @@ private final class PinCell: NSCollectionViewItem {
         (view as? HoverView)?.onPress = onPress
         icon.image = NSImage(cgImage: Icons.image(for: pin), size: NSSize(width: 60, height: 60))
         label.stringValue = pin.name
-        view.toolTip = pin.target
+        view.toolTip = pin.kind == .control ? "\(pin.name): \(Controls.action(pin))" : pin.target
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
         view.setAccessibilityLabel(pin.name)
@@ -261,6 +262,7 @@ private final class SectionHeader: NSView, NSCollectionViewElement {
         title.stringValue = kind.title
         hint.stringValue = empty ? "Drag \(kind.title.lowercased()) here, or press +" : ""
         add.image = NSImage(systemSymbolName: "plus.circle", accessibilityDescription: "Add to \(kind.title)")
+        add.isHidden = kind == .control
         self.onAdd = onAdd
     }
 

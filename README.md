@@ -32,7 +32,7 @@ Download **Hopdeck.zip** from the [latest release](https://github.com/StoreVia/h
 | --- | --- |
 | ⇥ / ⇧⇥ | Next / previous, with ⌃⌘ held (macOS keeps ⌘⇥ for itself) |
 | Arrow keys | Move |
-| 1–9 | Open that pin. With three lines, press the line and then the pin |
+| 1–9 | Open that pin. With separate lines, press the line and then the pin |
 | C | Copy the URL or path |
 | Release ⌘, Return or click | Open the selected pin |
 | Esc, or the ✕ | Close without opening anything |
@@ -42,10 +42,18 @@ Download **Hopdeck.zip** from the [latest release](https://github.com/StoreVia/h
 **Settings** (the gear, or ⌘,) has:
 
 - the shortcut: 2 to 5 keys, or modifiers alone like ⇧⌘ (hold them for a moment, then tap ⇧ for the next pin)
-- a switcher with a single line, or three lines for apps, folders and websites
+- a switcher with a single line, or a line each for apps, folders and websites
 - which section comes first
 - the default app for folders and the default browser for websites
+- a monitor switch and a function key switch (see below)
 - launch at login
+
+### Controls
+
+Two extras, off until you turn them on in Settings. They get a section of their own after your pins, in the window and the switcher:
+
+- **Monitor switch:** a button for each external monitor. Turning one off disconnects it, as if you had pulled the cable: it goes to sleep and its windows move to the screens still on. The built-in screen is never offered, the last screen can't be turned off, and quitting Hopdeck or restarting brings every monitor back. The idea comes from [Unplug](https://github.com/iltekin/unplug).
+- **Function key switch:** swaps the top row between F1–F12 and brightness, sound and the rest, without a trip to System Settings.
 
 ## Speed and weight
 

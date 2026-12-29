@@ -66,6 +66,7 @@ struct PinActions {
     let store: PinStore
 
     func open(_ pin: Pin, with app: URL? = nil) {
+        if pin.kind == .control { return Controls.toggle(pin) }
         guard let url = pin.url else { return NSSound.beep() }
         if pin.kind != .site, !FileManager.default.fileExists(atPath: pin.target) { return missing(pin) }
 
@@ -114,6 +115,10 @@ struct PinActions {
 
     func menu(for pin: Pin) -> NSMenu {
         let menu = NSMenu()
+        if pin.kind == .control {
+            menu.addItem(ActionItem(Controls.action(pin)) { open(pin) })
+            return menu
+        }
         let current = opener(of: pin)
         menu.addItem(ActionItem(current.map { "Open in \(Apps.name($0))" } ?? "Open", icon: current) { open(pin) })
 
